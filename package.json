@@ -1,6 +1,6 @@
 {
   "name": "@promptsurface/express",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "PromptSurface observability middleware for Express applications",
   "keywords": [
     "observability",
