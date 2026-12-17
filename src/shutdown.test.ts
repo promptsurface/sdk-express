@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import express from "express"
 import request from "supertest"
-import { doclightMiddleware } from "./index"
+import { promptSurfaceMiddleware } from "./index"
 
 let server: Server | undefined
 
@@ -23,7 +23,7 @@ async function hangingEndpoint(): Promise<string> {
 describe("middleware shutdown", () => {
   it("resolves within the timeout when ingestion hangs and does not affect responses", async () => {
     const endpoint = await hangingEndpoint()
-    const mw = doclightMiddleware({
+    const mw = promptSurfaceMiddleware({
       apiKey: "dl_express_test",
       projectId: "proj_express_test",
       endpoint,
@@ -44,7 +44,7 @@ describe("middleware shutdown", () => {
   })
 
   it("flush and shutdown never reject", async () => {
-    const mw = doclightMiddleware({
+    const mw = promptSurfaceMiddleware({
       apiKey: "dl_express_test",
       projectId: "proj_express_test",
       endpoint: "http://127.0.0.1:1",

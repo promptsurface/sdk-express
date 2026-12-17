@@ -1,14 +1,17 @@
-import { createDoclight } from "@doclight/node"
+import { createPromptSurface } from "@promptsurface/node"
 import type { NextFunction, Request, Response } from "express"
 import { classifyUserAgent } from "./bot-detect"
 import { statusToErrorType } from "./error-map"
 import { normalizeRoute } from "./route-pattern"
 import { boundedId, referrerOrigin } from "./sanitize"
-import type { DoclightMiddlewareConfig } from "./types"
+import type { PromptSurfaceMiddlewareConfig } from "./types"
 
 // HTTP bodies, cookies, credentials, raw IPs and query strings are never captured.
 
-const DEFAULT_SESSION_HEADER = "x-doclight-session-id"
+const DEFAULT_SESSION_HEADER = "x-promptsurface-session-id"
+// Read when no sessionHeader is configured, so clients still sending the
+// pre-rename header keep their session ids.
+const LEGACY_SESSION_HEADER = "x-doclight-session-id"
 const DEFAULT_AGENT_HEADER = "x-agent-id"
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
@@ -18,7 +21,7 @@ type Outcome = "completed" | "aborted" | "stream_error"
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5_000
 
-export interface DoclightExpressMiddleware {
+export interface PromptSurfaceExpressMiddleware {
   (req: Request, res: Response, next: NextFunction): void
   /** Flush queued events; never rejects and resolves within `timeoutMs`. */
   flush(timeoutMs?: number): Promise<void>
@@ -41,22 +44,24 @@ async function bounded(task: () => Promise<void>, timeoutMs: number): Promise<vo
   }
 }
 
-export function doclightMiddleware(config: DoclightMiddlewareConfig): DoclightExpressMiddleware {
-  const { express: expressOpts = {}, ...doclightConfig } = config
+export function promptSurfaceMiddleware(config: PromptSurfaceMiddlewareConfig): PromptSurfaceExpressMiddleware {
+  const { express: expressOpts = {}, ...promptSurfaceConfig } = config
   const {
     collect = "agents",
     ignoreRoutes = [],
     ignoreUserAgents = [],
-    sessionHeader = DEFAULT_SESSION_HEADER,
+    sessionHeader,
     agentHeader = DEFAULT_AGENT_HEADER,
   } = expressOpts
 
-  const sessionHeaderLower = sessionHeader.toLowerCase()
+  const sessionHeaders = sessionHeader
+    ? [sessionHeader.toLowerCase()]
+    : [DEFAULT_SESSION_HEADER, LEGACY_SESSION_HEADER]
   const agentHeaderLower = agentHeader.toLowerCase()
 
-  const client = createDoclight({ lifecycleHooks: false, ...doclightConfig })
+  const client = createPromptSurface({ lifecycleHooks: false, ...promptSurfaceConfig })
 
-  const handler = function doclightHandler(req: Request, res: Response, next: NextFunction): void {
+  const handler = function promptSurfaceHandler(req: Request, res: Response, next: NextFunction): void {
     try {
       if (collect === "none" || !METHODS.has(req.method)) {
         next()
@@ -105,7 +110,9 @@ export function doclightMiddleware(config: DoclightMiddlewareConfig): DoclightEx
               : statusToErrorType(statusCode)
           const routePattern = normalizeRoute(req) // req.route is set by this point
 
-          const sessionId = boundedId(req.headers[sessionHeaderLower]) ?? crypto.randomUUID()
+          const sessionId =
+            sessionHeaders.map((h) => boundedId(req.headers[h])).find((id) => id !== undefined) ??
+            crypto.randomUUID()
           const agentType = bot?.name ?? declaredAgent
           const origin = referrerOrigin(req.headers["referer"])
 

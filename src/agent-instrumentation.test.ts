@@ -8,13 +8,13 @@ import request from "supertest"
 const tracked: Array<Record<string, unknown>> = []
 let trackImpl: (type: string, fields: Record<string, unknown>) => void
 
-vi.mock("@doclight/node", () => ({
-  createDoclight: () => ({
+vi.mock("@promptsurface/node", () => ({
+  createPromptSurface: () => ({
     track: (type: string, fields: Record<string, unknown>) => trackImpl(type, fields),
   }),
 }))
 
-import { doclightMiddleware } from "./index"
+import { promptSurfaceMiddleware } from "./index"
 
 const BOT = "Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)"
 const baseCfg = { apiKey: "k", projectId: "p" }
@@ -29,7 +29,7 @@ const meta = (e: Record<string, unknown>) => e.metadata as Record<string, unknow
 describe("collection policy", () => {
   it("defaults to agent-only: ignores unknown/human requests", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
     await request(app).get("/a").set("User-Agent", "Mozilla/5.0 Firefox").expect(200)
     await request(app).get("/a").expect(200)
@@ -38,7 +38,7 @@ describe("collection policy", () => {
 
   it("records known bots as observed, untrusted evidence", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
     await request(app).get("/a").set("User-Agent", BOT).expect(200)
     expect(tracked).toHaveLength(1)
@@ -48,7 +48,7 @@ describe("collection policy", () => {
 
   it("records a valid declared agent header as untrusted", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
     await request(app).get("/a").set("x-agent-id", "my-agent").expect(200)
     expect(tracked[0]).toMatchObject({ agentType: "my-agent" })
@@ -57,7 +57,7 @@ describe("collection policy", () => {
 
   it("collect:none opts out even for bots", async () => {
     const app = express()
-    app.use(doclightMiddleware({ ...baseCfg, express: { collect: "none" } }))
+    app.use(promptSurfaceMiddleware({ ...baseCfg, express: { collect: "none" } }))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
     await request(app).get("/a").set("User-Agent", BOT).expect(200)
     expect(tracked).toHaveLength(0)
@@ -65,7 +65,7 @@ describe("collection policy", () => {
 
   it("collect:all records unknown clients without agent fields", async () => {
     const app = express()
-    app.use(doclightMiddleware({ ...baseCfg, express: { collect: "all" } }))
+    app.use(promptSurfaceMiddleware({ ...baseCfg, express: { collect: "all" } }))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
     await request(app).get("/a").expect(200)
     expect(tracked).toHaveLength(1)
@@ -75,7 +75,7 @@ describe("collection policy", () => {
   it("ignoreRoutes / ignoreUserAgents skip bots", async () => {
     const app = express()
     app.use(
-      doclightMiddleware({
+      promptSurfaceMiddleware({
         ...baseCfg,
         express: { ignoreRoutes: ["/health"], ignoreUserAgents: ["GPTBot"] },
       }),
@@ -91,7 +91,7 @@ describe("collection policy", () => {
 describe("one event per request", () => {
   it("emits once for success, with route template and referrer origin only", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/users/:id", (_q: Request, r: Response) => r.json({}))
     await request(app)
       .get("/users/42?token=secret123")
@@ -108,7 +108,7 @@ describe("one event per request", () => {
 
   it("drops non-http referrers", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
     await request(app).get("/a").set("User-Agent", BOT).set("Referer", "javascript:alert(1)").expect(200)
     expect(meta(tracked[0]!)).not.toHaveProperty("referrerOrigin")
@@ -116,7 +116,7 @@ describe("one event per request", () => {
 
   it("keeps router mount prefix without leaking mount params or query", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     const router = express.Router({ mergeParams: true })
     router.get("/items/:itemId", (_q: Request, r: Response) => r.send("ok"))
     app.use("/orgs/acme-9", router)
@@ -126,7 +126,7 @@ describe("one event per request", () => {
 
   it("masks secret-like segments on unmatched paths", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     const secret = "sk_live_" + "a".repeat(30)
     await request(app).get(`/reset/${secret}?x=1`).set("User-Agent", BOT).expect(404)
     expect(tracked).toHaveLength(1)
@@ -136,7 +136,7 @@ describe("one event per request", () => {
 
   it("emits once and preserves the error handler for next(err)", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/boom", (_q: Request, _r: Response, next: NextFunction) => next(new Error("x")))
     app.use((_e: Error, _q: Request, r: Response, _n: NextFunction) => {
       r.status(500).json({ handled: true })
@@ -149,7 +149,7 @@ describe("one event per request", () => {
 
   it("emits once for a streamed response", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/s", (_q: Request, r: Response) => {
       r.write("a")
       setTimeout(() => {
@@ -172,7 +172,7 @@ describe("one event per request", () => {
       headers: { "user-agent": BOT },
     }
     const next = vi.fn()
-    doclightMiddleware(baseCfg)(req as unknown as Request, res as unknown as Response, next)
+    promptSurfaceMiddleware(baseCfg)(req as unknown as Request, res as unknown as Response, next)
     expect(next).toHaveBeenCalledTimes(1)
     res.emit("finish")
     res.emit("finish")
@@ -189,7 +189,7 @@ describe("aborted connections", () => {
 
   it("records client abort as cancelled, exactly once", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/slow", (_q: Request, r: Response) => {
       r.write("partial")
       // never ends
@@ -222,12 +222,12 @@ describe("aborted connections", () => {
 describe("bounded correlation and failure isolation", () => {
   it("ignores oversized or unsafe session/agent headers", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
     await request(app)
       .get("/a")
       .set("User-Agent", BOT)
-      .set("x-doclight-session-id", "s".repeat(500))
+      .set("x-promptsurface-session-id", "s".repeat(500))
       .set("x-agent-id", "bad value;<script>")
       .expect(200)
     const ev = tracked[0]!
@@ -237,9 +237,9 @@ describe("bounded correlation and failure isolation", () => {
 
   it("accepts a valid bounded session id", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.get("/a", (_q: Request, r: Response) => r.send("ok"))
-    await request(app).get("/a").set("User-Agent", BOT).set("x-doclight-session-id", "sess_1").expect(200)
+    await request(app).get("/a").set("User-Agent", BOT).set("x-promptsurface-session-id", "sess_1").expect(200)
     expect(tracked[0]!.sessionId).toBe("sess_1")
   })
 
@@ -248,7 +248,7 @@ describe("bounded correlation and failure isolation", () => {
       throw new Error("telemetry down")
     }
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.post("/a", express.json(), (q: Request, r: Response) => r.status(201).json(q.body))
     const res = await request(app).post("/a").set("User-Agent", BOT).send({ a: 1 }).expect(201)
     expect(res.body).toEqual({ a: 1 })
@@ -256,7 +256,7 @@ describe("bounded correlation and failure isolation", () => {
 
   it("does not consume the request body", async () => {
     const app = express()
-    app.use(doclightMiddleware(baseCfg))
+    app.use(promptSurfaceMiddleware(baseCfg))
     app.post("/echo", express.text(), (q: Request, r: Response) => r.send(q.body))
     const res = await request(app)
       .post("/echo")

@@ -13,13 +13,13 @@ const arg = process.argv.find((a) => a.startsWith("--express="))
 const versions = arg ? [arg.slice("--express=".length)] : ["4", "5"]
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" })
 
-const packDir = mkdtempSync(join(tmpdir(), "doclight-express-pack-"))
+const packDir = mkdtempSync(join(tmpdir(), "promptsurface-express-pack-"))
 run("pnpm", ["build"], root)
 run("pnpm", ["pack", "--pack-destination", packDir], root)
 const tarball = join(packDir, readdirSync(packDir).find((f) => f.endsWith(".tgz")))
 
 const consumer = (esm) => `
-${esm ? 'import http from "node:http"\nimport express from "express"\nimport { doclightMiddleware } from "@doclight/express"' : 'const http = require("node:http")\nconst express = require("express")\nconst { doclightMiddleware } = require("@doclight/express")'}
+${esm ? 'import http from "node:http"\nimport express from "express"\nimport { promptSurfaceMiddleware } from "@promptsurface/express"' : 'const http = require("node:http")\nconst express = require("express")\nconst { promptSurfaceMiddleware } = require("@promptsurface/express")'}
 
 const events = []
 const sink = http.createServer((req, res) => {
@@ -34,7 +34,7 @@ const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.addr
 const assert = (c, m) => { if (!c) { console.error("FAIL: " + m); process.exit(1) } }
 
 const sinkPort = await listen(sink)
-const mw = doclightMiddleware({
+const mw = promptSurfaceMiddleware({
   apiKey: "dl_consumer_fixture", projectId: "proj_consumer_fixture",
   endpoint: "http://127.0.0.1:" + sinkPort,
   transport: { batchSize: 1, flushIntervalMs: 60000, retries: 0 },
@@ -73,7 +73,7 @@ process.exit(0)
 
 let failed = false
 for (const v of versions) {
-  const dir = mkdtempSync(join(tmpdir(), `doclight-express-consumer-${v}-`))
+  const dir = mkdtempSync(join(tmpdir(), `promptsurface-express-consumer-${v}-`))
   try {
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "consumer", private: true, version: "0.0.0" }))
     run("npm", ["install", "--no-audit", "--no-fund", "--loglevel=error", tarball, `express@${v}`], dir)

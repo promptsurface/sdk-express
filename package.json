@@ -1,7 +1,7 @@
 {
-  "name": "@doclight/express",
+  "name": "@promptsurface/express",
   "version": "0.1.1",
-  "description": "Doclight observability middleware for Express applications",
+  "description": "PromptSurface observability middleware for Express applications",
   "keywords": [
     "observability",
     "ai-agents",
@@ -10,13 +10,13 @@
     "typescript"
   ],
   "license": "MIT",
-  "author": "Doclight <hi@doclight.app>",
-  "homepage": "https://doclight.app",
+  "author": "PromptSurface <hello@promptsurface.com>",
+  "homepage": "https://promptsurface.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/doclight/sdk-express"
+    "url": "https://github.com/promptsurface/sdk-express"
   },
-  "bugs": "https://github.com/doclight/sdk-express/issues",
+  "bugs": "https://github.com/promptsurface/sdk-express/issues",
   "publishConfig": {
     "access": "public"
   },
@@ -45,7 +45,7 @@
     "express": "^4.0.0 || ^5.0.0"
   },
   "dependencies": {
-    "@doclight/node": "^0.1.0"
+    "@promptsurface/node": "^0.2.0"
   },
   "devDependencies": {
     "@changesets/cli": "^2.27.10",
