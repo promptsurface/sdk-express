@@ -1,6 +1,6 @@
-import type { CreateDoclightConfig } from "@doclight/node"
+import type { CreatePromptSurfaceConfig } from "@promptsurface/node"
 
-export interface DoclightExpressOptions {
+export interface PromptSurfaceExpressOptions {
   express?: {
     /**
      * Which requests are recorded.
@@ -18,4 +18,4 @@ export interface DoclightExpressOptions {
   }
 }
 
-export type DoclightMiddlewareConfig = CreateDoclightConfig & DoclightExpressOptions
+export type PromptSurfaceMiddlewareConfig = CreatePromptSurfaceConfig & PromptSurfaceExpressOptions

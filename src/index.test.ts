@@ -14,7 +14,8 @@ import {
 import type { AddressInfo } from "node:net"
 import express, { type NextFunction, type Request, type Response } from "express"
 import request from "supertest"
-import { doclightMiddleware } from "./index"
+import * as expressExports from "./index"
+import { promptSurfaceMiddleware } from "./index"
 
 // ─── CaptureSink ─────────────────────────────────────────────────────────────
 
@@ -103,7 +104,7 @@ async function waitForEvent(sink: CaptureSink, timeoutMs = 500): Promise<void> {
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
-describe("doclightMiddleware", () => {
+describe("promptSurfaceMiddleware", () => {
   let sink: CaptureSink
 
   beforeEach(async () => {
@@ -118,7 +119,7 @@ describe("doclightMiddleware", () => {
   // ── 1: Happy path ─────────────────────────────────────────────────────────
   it("emits api_called with correct fields for a successful GET", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.get("/api/data", (_req: Request, res: Response) => res.json({ ok: true }))
 
     await request(app).get("/api/data").expect(200)
@@ -137,7 +138,7 @@ describe("doclightMiddleware", () => {
   // ── 2: 404 → failed + not_found ───────────────────────────────────────────
   it("sets status:failed and errorType:not_found for a 404 response", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.get("/missing", (_req: Request, res: Response) =>
       res.status(404).json({ error: "not found" }),
     )
@@ -153,7 +154,7 @@ describe("doclightMiddleware", () => {
   // ── 3: 401 → unauthorized ─────────────────────────────────────────────────
   it("sets errorType:unauthorized for a 401 response", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.get("/secret", (_req: Request, res: Response) => res.status(401).end())
 
     await request(app).get("/secret").expect(401)
@@ -165,7 +166,7 @@ describe("doclightMiddleware", () => {
   // ── 4: 500 → server_error ─────────────────────────────────────────────────
   it("sets errorType:server_error for a 500 response", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.get("/boom", (_req: Request, res: Response) => res.status(500).end())
 
     await request(app).get("/boom").expect(500)
@@ -177,7 +178,7 @@ describe("doclightMiddleware", () => {
   // ── 5: Route normalization — Express route pattern ────────────────────────
   it("uses req.route.path when Express matched a named param route", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.get("/users/:id", (_req: Request, res: Response) => res.json({}))
 
     await request(app).get("/users/123").expect(200)
@@ -189,7 +190,7 @@ describe("doclightMiddleware", () => {
   // ── 6: Route normalization — slug with digit ──────────────────────────────
   it("normalizes slug-with-digit segments to :id when no route pattern", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     // Catch-all so req.route is not set by a named param route
     app.use((_req: Request, res: Response) => res.status(200).end())
 
@@ -202,7 +203,7 @@ describe("doclightMiddleware", () => {
   // ── 7: Route normalization — plain path unchanged ─────────────────────────
   it("does not replace plain text path segments", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.use((_req: Request, res: Response) => res.status(200).end())
 
     await request(app).get("/healthz").expect(200)
@@ -215,7 +216,7 @@ describe("doclightMiddleware", () => {
   it("skips tracking when req.path is in ignoreRoutes", async () => {
     const app = express()
     app.use(
-      doclightMiddleware({
+      promptSurfaceMiddleware({
         ...cfg(sink.baseUrl),
         express: { collect: "all", ignoreRoutes: ["/healthz"] },
       }),
@@ -237,7 +238,7 @@ describe("doclightMiddleware", () => {
   it("skips tracking when User-Agent matches ignoreUserAgents", async () => {
     const app = express()
     app.use(
-      doclightMiddleware({
+      promptSurfaceMiddleware({
         ...cfg(sink.baseUrl),
         express: { collect: "all", ignoreUserAgents: ["Googlebot"] },
       }),
@@ -255,16 +256,42 @@ describe("doclightMiddleware", () => {
   })
 
   // ── 10: Session correlation ───────────────────────────────────────────────
-  it("propagates x-doclight-session-id header into event sessionId", async () => {
+  it("propagates x-promptsurface-session-id header into event sessionId", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.get("/api/chat", (_req: Request, res: Response) => res.json({}))
 
     const sessionId = "sess_abc_123"
-    await request(app).get("/api/chat").set("x-doclight-session-id", sessionId).expect(200)
+    await request(app).get("/api/chat").set("x-promptsurface-session-id", sessionId).expect(200)
     await waitForEvent(sink)
 
     expect(apiCalledEvents(sink)[0]?.sessionId).toBe(sessionId)
+  })
+
+  it("still reads the pre-rename x-doclight-session-id header", async () => {
+    const app = express()
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
+    app.get("/api/chat", (_req: Request, res: Response) => res.json({}))
+
+    await request(app).get("/api/chat").set("x-doclight-session-id", "sess_legacy").expect(200)
+    await waitForEvent(sink)
+
+    expect(apiCalledEvents(sink)[0]?.sessionId).toBe("sess_legacy")
+  })
+
+  it("prefers x-promptsurface-session-id when both session headers are sent", async () => {
+    const app = express()
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
+    app.get("/api/chat", (_req: Request, res: Response) => res.json({}))
+
+    await request(app)
+      .get("/api/chat")
+      .set("x-doclight-session-id", "sess_legacy")
+      .set("x-promptsurface-session-id", "sess_new")
+      .expect(200)
+    await waitForEvent(sink)
+
+    expect(apiCalledEvents(sink)[0]?.sessionId).toBe("sess_new")
   })
 
   // ── 11: Middleware overhead < 1ms ─────────────────────────────────────────
@@ -280,7 +307,7 @@ describe("doclightMiddleware", () => {
     const baseMs = (Date.now() - t0) / RUNS
 
     const appInstr = express()
-    appInstr.use(doclightMiddleware(cfg(sink.baseUrl)))
+    appInstr.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     appInstr.get("/ping", (_req: Request, res: Response) => res.json({ ok: true }))
     const t1 = Date.now()
     for (let i = 0; i < RUNS; i++) {
@@ -292,11 +319,11 @@ describe("doclightMiddleware", () => {
   })
 
   // ── 12: Failure safety — invalid config ───────────────────────────────────
-  it("does not affect response when Doclight config is invalid (strict:false)", async () => {
+  it("does not affect response when PromptSurface config is invalid (strict:false)", async () => {
     const app = express()
     // Empty apiKey fails schema validation → client silently disabled (strict defaults false)
     app.use(
-      doclightMiddleware({
+      promptSurfaceMiddleware({
         apiKey: "",
         projectId: "proj_test",
         endpoint: sink.baseUrl,
@@ -311,7 +338,7 @@ describe("doclightMiddleware", () => {
   // ── 13: Express error handler compatibility ───────────────────────────────
   it("still emits api_called when route calls next(err) and error handler sends 500", async () => {
     const app = express()
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.get("/crash", (_req: Request, _res: Response, next: NextFunction) => {
       next(new Error("something broke"))
     })
@@ -339,7 +366,7 @@ describe("doclightMiddleware", () => {
   it("does not capture POST body content in any event field", async () => {
     const app = express()
     app.use(express.json())
-    app.use(doclightMiddleware(cfg(sink.baseUrl)))
+    app.use(promptSurfaceMiddleware(cfg(sink.baseUrl)))
     app.post("/api/ingest", (_req: Request, res: Response) => res.status(201).end())
 
     const sensitivePayload = { password: "super-secret-1234", ssn: "123-45-6789" }
@@ -352,5 +379,11 @@ describe("doclightMiddleware", () => {
     expect(evStr).not.toContain("123-45-6789")
     expect(evStr).not.toContain("password")
     expect(evStr).not.toContain("ssn")
+  })
+})
+
+describe("pre-rename (Doclight) names", () => {
+  it("doclightMiddleware is promptSurfaceMiddleware", () => {
+    expect(expressExports.doclightMiddleware).toBe(promptSurfaceMiddleware)
   })
 })

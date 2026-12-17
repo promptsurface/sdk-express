@@ -1,24 +1,28 @@
-# @doclight/express
+# @promptsurface/express
 
-Express middleware that automatically instruments HTTP requests with [Doclight](https://doclight.dev) observability. One `app.use()` call — zero per-route changes.
+> **Renamed to `@promptsurface/express`.** This package was published as `@doclight/express`; `@doclight/express` is deprecated and gets no new releases.
+> Replace `@doclight/express` with `@promptsurface/express` in `package.json` and in your imports. Use promptSurfaceMiddleware in place of doclightMiddleware. The default session header is now x-promptsurface-session-id; x-doclight-session-id is still read.
+> Keys that start with `aeok_` keep working; new keys start with `ps_`.
+
+Express middleware that automatically instruments HTTP requests with [PromptSurface](https://promptsurface.dev) observability. One `app.use()` call — zero per-route changes.
 
 ## Install
 
 ```bash
-pnpm add @doclight/express
+pnpm add @promptsurface/express
 ```
 
 ## Usage
 
 ```ts
 import express from "express"
-import { doclightMiddleware } from "@doclight/express"
+import { promptSurfaceMiddleware } from "@promptsurface/express"
 
 const app = express()
 
-app.use(doclightMiddleware({
-  apiKey: process.env.DOCLIGHT_API_KEY!,
-  projectId: process.env.DOCLIGHT_PROJECT_ID!,
+app.use(promptSurfaceMiddleware({
+  apiKey: process.env.PROMPTSURFACE_API_KEY!,
+  projectId: process.env.PROMPTSURFACE_PROJECT_ID!,
 }))
 
 // All routes below are automatically instrumented
@@ -31,12 +35,12 @@ app.post("/api/orders", handler)
 The middleware exposes bounded `flush(timeoutMs?)` and `shutdown(timeoutMs?)` (default 5000 ms). Both never reject and resolve within the timeout even if ingestion is unreachable:
 
 ```ts
-const doclight = doclightMiddleware({ apiKey, projectId })
-app.use(doclight)
-process.once("SIGTERM", () => { server.close(); void doclight.shutdown().finally(() => process.exit(0)) })
+const promptsurface = promptSurfaceMiddleware({ apiKey, projectId })
+app.use(promptsurface)
+process.once("SIGTERM", () => { server.close(); void promptsurface.shutdown().finally(() => process.exit(0)) })
 ```
 
-A runnable example is in [`examples/server.mjs`](examples/server.mjs); an agent-facing integration guide is in [`skills/doclight-express`](skills/doclight-express/SKILL.md).
+A runnable example is in [`examples/server.mjs`](examples/server.mjs); an agent-facing integration guide is in [`skills/promptsurface-express`](skills/promptsurface-express/SKILL.md).
 
 ## Compatibility
 
@@ -45,7 +49,7 @@ Express `^4.0.0 || ^5.0.0` (peer), Node `>=18`. `pnpm validate:consumer` packs t
 ## Options
 
 ```ts
-doclightMiddleware({
+promptSurfaceMiddleware({
   // Required
   apiKey: "dl_...",
   projectId: "proj_...",
@@ -55,7 +59,7 @@ doclightMiddleware({
     collect: "agents",                        // "agents" (default) | "all" | "none"
     ignoreRoutes: ["/healthz", "/readyz"],   // exact req.path match
     ignoreUserAgents: ["Googlebot"],          // substring match
-    sessionHeader: "x-doclight-session-id",  // default
+    sessionHeader: "x-promptsurface-session-id",  // default
     agentHeader: "x-agent-id",               // default
   },
 })
@@ -73,7 +77,7 @@ Bot identification is conservative and based only on well-known tokens. Every ag
 
 ## Session correlation
 
-If your AI agent sets `x-doclight-session-id` (and optionally `x-agent-id`), the values are attached to the `api_called` event. Values must be 1–128 characters of `A-Z a-z 0-9 . _ : -`; anything else is ignored (a random session id is used). These values are untrusted.
+If your AI agent sets `x-promptsurface-session-id` (and optionally `x-agent-id`), the values are attached to the `api_called` event. Values must be 1–128 characters of `A-Z a-z 0-9 . _ : -`; anything else is ignored (a random session id is used). These values are untrusted.
 
 ## What gets captured
 
@@ -90,8 +94,8 @@ The middleware only sees requests that reach your Express app. It does **not** o
 
 ## Source and issues
 
-- Source: https://github.com/doclight-lab/sdk-express
-- Issues: https://github.com/doclight-lab/sdk-express/issues
+- Source: https://github.com/promptsurface/sdk-express
+- Issues: https://github.com/promptsurface/sdk-express/issues
 
 ## License
 
